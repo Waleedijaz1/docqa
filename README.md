@@ -110,7 +110,7 @@ flowchart LR
 ## Quickstart
 
 ```bash
-git clone https://github.com/<you>/docqa && cd docqa
+git clone https://github.com/Waleedijaz1/docqa && cd docqa
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
