@@ -1,0 +1,9 @@
+{
+  "strategy": "section",
+  "mode": "hybrid_rerank",
+  "n_answerable": 80,
+  "n_unanswerable": 6,
+  "evidence_hit_rate": 0.9625,
+  "false_abstention_rate": 0.025,
+  "abstention_accuracy": 0.5
+}

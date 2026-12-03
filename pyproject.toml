@@ -1,0 +1,18 @@
+[project]
+name = "docqa"
+version = "1.0.0"
+description = "RAG over policy documents with hybrid search, reranking, verifiable citations and a real evaluation harness."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.setuptools.packages.find]
+include = ["docqa*", "api*", "eval*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"

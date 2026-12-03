@@ -1,0 +1,25 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    ports: ["6333:6333"]
+    volumes: ["qdrant_data:/qdrant/storage"]
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DOCQA_QDRANT_URL: http://qdrant:6333
+    command: sh -c "python -m docqa.ingest --strategy all && uvicorn api.main:app --host 0.0.0.0 --port 8000"
+    ports: ["8000:8000"]
+    depends_on: [qdrant]
+
+  ui:
+    build: .
+    environment:
+      DOCQA_API_URL: http://api:8000
+    command: streamlit run ui/streamlit_app.py --server.address 0.0.0.0 --server.port 8501
+    ports: ["8501:8501"]
+    depends_on: [api]
+
+volumes:
+  qdrant_data:

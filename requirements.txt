@@ -1,0 +1,20 @@
+# Core pipeline
+pymupdf>=1.26
+rank-bm25>=0.2.2
+qdrant-client>=1.12
+sentence-transformers>=3.0
+numpy>=1.26
+pydantic-settings>=2.4
+anthropic>=0.75
+
+# API + UI
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+streamlit>=1.38
+requests>=2.32
+
+# Corpus builder + tests
+fpdf2>=2.7
+pytest>=8.0
+httpx>=0.27
