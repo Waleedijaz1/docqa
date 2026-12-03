@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # Unit tests don't load ML models, so skip torch / sentence-transformers here.
+      - run: pip install pymupdf rank-bm25 qdrant-client numpy pydantic-settings anthropic fpdf2 pytest
+      - run: python scripts/build_corpus.py
+      - run: pytest -q
