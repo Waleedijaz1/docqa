@@ -3,22 +3,41 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
+# Windows PowerShell does not stop on a failing external program, so check every step.
+function Invoke-Step([string]$Label, [scriptblock]$Command) {
+    Write-Host "`n==> $Label" -ForegroundColor Cyan
+    & $Command
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "`nSetup failed during: $Label (exit code $LASTEXITCODE)" -ForegroundColor Red
+        Write-Host "If the error mentions 'No such file or directory' while installing torch, the folder path is too long for Windows."
+        Write-Host "Move the project to a short path such as C:\docqa and run this script again."
+        exit 1
+    }
+}
+
+$fullPath = (Get-Location).Path
+if ($fullPath.Length -gt 60) {
+    Write-Host "Warning: this folder's path is $($fullPath.Length) characters long. PyTorch installs very deep files," -ForegroundColor Yellow
+    Write-Host "and Windows may fail on long paths. If setup fails, move the project to a short path such as C:\docqa." -ForegroundColor Yellow
+}
+
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
-    Write-Host "Creating virtual environment in .venv ..."
-    python -m venv .venv
+    Invoke-Step "Creating virtual environment (.venv)" { python -m venv .venv }
 }
 $py = ".venv\Scripts\python.exe"
 
-& $py -m pip install --upgrade pip
-& $py -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-& $py -m pip install -r requirements.txt
+Invoke-Step "Upgrading pip" { & $py -m pip install --upgrade pip }
+Invoke-Step "Installing PyTorch (CPU)" { & $py -m pip install torch --index-url https://download.pytorch.org/whl/cpu }
+Invoke-Step "Installing requirements" { & $py -m pip install -r requirements.txt }
 
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
-    Write-Host "Created .env - add your ANTHROPIC_API_KEY to it."
+    Write-Host "Created .env (optional: add your ANTHROPIC_API_KEY for Claude-written answers)."
 }
 
-if (-not (Test-Path "data\pdfs\01_leave_policy.pdf")) { & $py scripts\build_corpus.py }
-& $py -m docqa.ingest --strategy all
+if (-not (Test-Path "data\pdfs\01_leave_policy.pdf")) {
+    Invoke-Step "Building sample PDFs" { & $py scripts\build_corpus.py }
+}
+Invoke-Step "Building the search index" { & $py -m docqa.ingest --strategy all }
 
-Write-Host "`nSetup complete. Start the app with:  powershell -ExecutionPolicy Bypass -File scripts\start.ps1"
+Write-Host "`nSetup complete. Start the app with:  powershell -ExecutionPolicy Bypass -File scripts\start.ps1" -ForegroundColor Green

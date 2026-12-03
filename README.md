@@ -130,6 +130,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup.ps1   # once: .venv, depe
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1   # starts the API and UI in their own windows
 ```
 
+> **Windows tip:** clone into a short path such as `C:\docqa`. PyTorch installs very deeply nested files, and with Windows' default 260-character path limit the install can fail with "No such file or directory" when the project sits in a long folder path.
+
 Or run everything with Docker (Qdrant server + API + UI):
 
 ```bash
