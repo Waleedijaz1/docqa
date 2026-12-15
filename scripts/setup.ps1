@@ -27,12 +27,21 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
 $py = ".venv\Scripts\python.exe"
 
 Invoke-Step "Upgrading pip" { & $py -m pip install --upgrade pip }
-Invoke-Step "Installing PyTorch (CPU)" { & $py -m pip install torch --index-url https://download.pytorch.org/whl/cpu }
+Invoke-Step "Installing PyTorch (CPU)" { & $py -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu }
 Invoke-Step "Installing requirements" { & $py -m pip install -r requirements.txt }
 
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
     Write-Host "Created .env (optional: add your ANTHROPIC_API_KEY for Claude-written answers)."
+}
+# A random admin key protects PDF uploads. It is stored only in your local .env (never committed).
+if (-not (Select-String -Path ".env" -Pattern "^DOCQA_ADMIN_API_KEY=." -Quiet)) {
+    $bytes = New-Object byte[] 24
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $key = [Convert]::ToBase64String($bytes).Replace("+", "-").Replace("/", "_").TrimEnd("=")
+    $lines = @(Get-Content ".env" | Where-Object { $_ -notmatch "^DOCQA_ADMIN_API_KEY=" }) + "DOCQA_ADMIN_API_KEY=$key"
+    [System.IO.File]::WriteAllLines((Resolve-Path ".env"), $lines)
+    Write-Host "Generated an admin key for PDF uploads (DOCQA_ADMIN_API_KEY in .env)."
 }
 
 if (-not (Test-Path "data\pdfs\01_leave_policy.pdf")) {

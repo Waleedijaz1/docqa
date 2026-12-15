@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,7 +17,21 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      # Unit tests don't load ML models, so skip torch / sentence-transformers here.
-      - run: pip install pymupdf rank-bm25 qdrant-client numpy pydantic-settings anthropic fpdf2 pytest
+      # Tests don't load ML models, so skip torch / sentence-transformers here.
+      # Versions come from requirements.txt so CI tests what users install.
+      - run: |
+          grep -E '^(pymupdf|rank-bm25|qdrant-client|numpy|pydantic-settings|anthropic|fastapi|python-multipart|httpx|fpdf2|pytest)==' requirements.txt > ci-requirements.txt
+          pip install -r ci-requirements.txt
       - run: python scripts/build_corpus.py
       - run: pytest -q
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit
+      # Check every pinned package in requirements.txt against known vulnerabilities.
+      - run: pip-audit -r requirements.txt --no-deps --disable-pip --progress-spinner off

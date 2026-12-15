@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     # --- api / ui ---------------------------------------------------------
     api_url: str = "http://localhost:8000"
 
+    # --- security ---------------------------------------------------------
+    # Key required (X-API-Key header) to upload PDFs. Empty = uploads are disabled.
+    admin_api_key: str = ""
+    max_upload_mb: int = 20
+    max_upload_pages: int = 300
+    # Per-client limit on /query and /retrieve. 0 = no limit.
+    rate_limit_per_minute: int = 30
+
 
 @lru_cache
 def get_settings() -> Settings:

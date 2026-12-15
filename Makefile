@@ -1,7 +1,7 @@
 .PHONY: install corpus index api ui test eval-retrieval eval-e2e eval
 
 install:
-	pip install torch --index-url https://download.pytorch.org/whl/cpu
+	pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 	pip install -r requirements.txt
 
 corpus:

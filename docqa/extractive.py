@@ -30,14 +30,25 @@ MIN_SCORE = -7.0
 SECOND_SENTENCE_MARGIN = 2.5
 
 
-def _sentences(text: str) -> list[tuple[int, int]]:
+_BULLET = re.compile(r"\s*(?:[-*\u2022\u2013\u25aa\u25cf]|\d+[.)]|[a-z][.)])\s+")
+
+
+def _sentences(text: str) -> list[tuple[int, int, bool]]:
+    """Sentence spans as (start, end, is_list_item). List markers like "- " are left out of the span."""
     spans, cursor = [], 0
     for m in _SPLIT.finditer(text):
         spans.append((cursor, m.start()))
         cursor = m.end()
     spans.append((cursor, len(text)))
-    # Skip headings and fragments: real policy sentences have at least 6 words.
-    return [(s, e) for s, e in spans if len(text[s:e].split()) >= 6]
+    out = []
+    for s, e in spans:
+        bullet = _BULLET.match(text, s)
+        if bullet and bullet.end() < e:
+            s = bullet.end()
+        # Skip headings and fragments: real policy sentences (and list items) have at least 6 words.
+        if len(text[s:e].split()) >= 6:
+            out.append((s, e, bool(bullet)))
+    return out
 
 
 def extractive_answer(
@@ -48,14 +59,14 @@ def extractive_answer(
 ) -> tuple[str, list[Citation], bool, str]:
     candidates = []  # (passage_number, chunk, start, end)
     for n, sc in enumerate(contexts, start=1):
-        for s, e in _sentences(sc.chunk.text):
-            candidates.append((n, sc.chunk, s, e))
+        for s, e, is_item in _sentences(sc.chunk.text):
+            candidates.append((n, sc.chunk, s, e, is_item))
     if not candidates:
         return ABSTAIN, [], True, "extractive"
 
     # Score each sentence with its document title and section heading, so a sentence like
     # "No more than 15 of those days may be consecutive." still knows it is about working abroad.
-    scores = reranker.score(question, [f"{c.title} > {c.section}: {c.text[s:e]}" for _, c, s, e in candidates])
+    scores = reranker.score(question, [f"{c.title} > {c.section}: {c.text[s:e]}" for _, c, s, e, _ in candidates])
     ranked = sorted(zip(scores, candidates), key=lambda x: x[0], reverse=True)
     best_score = ranked[0][0]
     if best_score < MIN_SCORE:
@@ -63,12 +74,16 @@ def extractive_answer(
 
     chosen = [ranked[0]]
     if len(ranked) > 1 and ranked[1][0] >= best_score - SECOND_SENTENCE_MARGIN:
-        chosen.append(ranked[1])
+        (_, (_, c1, *_, item1)), (_, (_, c2, *_, item2)) = ranked[0], ranked[1]
+        # Two items of the same list (e.g. "Grades G4 to G6: 2 months" and "Grades G7 to G9: 3 months")
+        # are alternatives, not a two-part answer: keep only the best one.
+        if not (item1 and item2 and c1.chunk_id == c2.chunk_id):
+            chosen.append(ranked[1])
     # Present the chosen sentences in document order so they read naturally.
     chosen.sort(key=lambda x: (x[1][1].doc_id, x[1][1].start + x[1][2]))
 
     parts, citations = [], []
-    for _, (n, chunk, s, e) in chosen:
+    for _, (n, chunk, s, e, _) in chosen:
         quote = chunk.text[s:e].strip()
         q_start, q_end = chunk.start + s, chunk.start + e
         pages = docs[chunk.doc_id].pages_between(q_start, q_end) if docs and chunk.doc_id in docs else chunk.pages

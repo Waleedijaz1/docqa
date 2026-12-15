@@ -112,7 +112,7 @@ flowchart LR
 ```bash
 git clone https://github.com/Waleedijaz1/docqa && cd docqa
 python -m venv .venv && source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 cp .env.example .env                                      # add your ANTHROPIC_API_KEY
 
@@ -168,10 +168,26 @@ curl -X POST localhost:8000/query -H "Content-Type: application/json" \
 |---|---|
 | `POST /query` | Retrieve, generate and return a cited answer (`mode` and `top_k` are optional) |
 | `POST /retrieve` | Retrieval only, without an LLM call; useful for debugging |
-| `POST /ingest` | Upload a PDF, which is added to the corpus and indexed |
+| `POST /ingest` | Upload a PDF (needs the admin key in an `X-API-Key` header); it is checked, added to the corpus and indexed |
+| `GET /documents/{doc_id}/pages/{n}.png` | One page of a source PDF as an image, used by the UI's "Show original page" |
 | `GET /documents`, `GET /health` | Corpus info |
 
 The example response above shows the response shape; the exact wording depends on the model.
+
+### The UI
+
+A chat-style Streamlit app: earlier questions stay on screen, each answer lists its sources once per passage with every cited sentence highlighted, and a toggle shows the original PDF page next to the citation so you can check it yourself. Retrieval settings live under **Advanced settings** in the sidebar.
+
+### Security
+
+- **Uploads need an admin key.** `POST /ingest` requires `DOCQA_ADMIN_API_KEY` (sent as `X-API-Key`; the UI asks for it). With no key set, uploads are disabled. `scripts/setup.ps1` generates a random key into your local `.env`.
+- **Uploads are checked before they touch the corpus**: size limit (`DOCQA_MAX_UPLOAD_MB`, enforced from `Content-Length` before the body is read), real PDF signature, readable and not encrypted, page limit, contains text, safe file name, and existing documents can't be overwritten. Only one upload is indexed at a time.
+- **Rate limiting.** `/query`, `/retrieve` and page images are limited per client (`DOCQA_RATE_LIMIT_PER_MINUTE`, default 30). The limiter is in-memory; behind a proxy or with several workers, use the proxy's limiter instead.
+- **Prompt injection.** Document text is treated as data: the system prompt tells Claude to ignore instructions inside passages, a passage can't close its own `<passage>` tag, and every citation is checked against the source text.
+- **Docker.** Containers run as a non-root user, Qdrant has no published port, and the API is published on `127.0.0.1` only; just the UI is exposed.
+- **Dependencies** are pinned to exact versions, and CI runs `pip-audit` against them.
+
+The API has no user accounts: anyone who can reach the UI can ask questions. Put it behind your SSO or a reverse proxy with authentication before exposing it outside a trusted network.
 
 ## Evaluation
 
@@ -206,7 +222,7 @@ docqa/
 │   ├── llm.py              # Claude client
 │   ├── pipeline.py         # retrieve → generate
 │   └── ingest.py           # build the index
-├── api/main.py             # FastAPI service
+├── api/main.py             # FastAPI service (upload checks, rate limiting)
 ├── ui/streamlit_app.py     # Streamlit UI
 ├── eval/
 │   ├── qa_dataset.jsonl    # 86 Q/A pairs with gold evidence
@@ -218,7 +234,7 @@ docqa/
 ├── data/pdfs/              # rendered PDFs (the actual corpus)
 ├── scripts/build_corpus.py
 ├── results/                # eval outputs (JSON + Markdown tables)
-└── tests/                  # unit tests (no models / network needed)
+└── tests/                  # unit + API tests (no models / network needed)
 ```
 
 ## Configuration
