@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 20
     max_upload_pages: int = 300
     # Per-client limit on /query and /retrieve. 0 = no limit.
-    rate_limit_per_minute: int = 30
+    rate_limit_per_minute: int = 60
 
 
 @lru_cache

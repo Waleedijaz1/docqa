@@ -4,7 +4,9 @@ Ask questions about a collection of PDFs and get **short answers that cite the e
 
 The sample domain is an employee handbook for a fictional Pakistani company, *Kestrel Grid Solutions (Pvt.) Ltd.*: 9 policy documents covering leave, compensation, hybrid work, code of conduct, travel, performance, hiring, separation and IT security. Swap in your own PDFs (tax law, research papers, your company's HR policies) by dropping them into `data/pdfs/`.
 
-**Stack:** Python · PyMuPDF · BM25 + `bge-small-en-v1.5` embeddings · Qdrant · `ms-marco-MiniLM` cross-encoder · Claude (generation and LLM-as-judge) · FastAPI · Streamlit
+**Stack:** Python · PyMuPDF · BM25 + `bge-small-en-v1.5` embeddings · Qdrant · `ms-marco-MiniLM` cross-encoder · Claude (generation and LLM-as-judge) · FastAPI · a plain HTML/CSS/JS web UI (plus an optional Streamlit UI)
+
+![DocQA web app](docs/screenshot.png)
 
 ---
 
@@ -119,20 +121,20 @@ cp .env.example .env                                      # add your ANTHROPIC_A
 python scripts/build_corpus.py           # render the sample policies to PDF (PDFs are also committed)
 python -m docqa.ingest --strategy all    # parse, chunk, embed and index (~1 min on CPU)
 
-uvicorn api.main:app --port 8000         # API docs at http://localhost:8000/docs
-streamlit run ui/streamlit_app.py        # UI at http://localhost:8501
+uvicorn api.main:app --port 8000         # app at http://localhost:8000, API docs at /docs
+streamlit run ui/streamlit_app.py        # optional: the older Streamlit UI at http://localhost:8501
 ```
 
 **On Windows**, two scripts do all of the above:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1   # once: .venv, dependencies, .env, index
-powershell -ExecutionPolicy Bypass -File scripts\start.ps1   # starts the API and UI in their own windows
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1   # starts the app and opens http://localhost:8000
 ```
 
 > **Windows tip:** clone into a short path such as `C:\docqa`. PyTorch installs very deeply nested files, and with Windows' default 260-character path limit the install can fail with "No such file or directory" when the project sits in a long folder path.
 
-Or run everything with Docker (Qdrant server + API + UI):
+Or run everything with Docker (Qdrant server + the app on port 8000):
 
 ```bash
 docker compose up --build
@@ -176,15 +178,23 @@ The example response above shows the response shape; the exact wording depends o
 
 ### The UI
 
-A chat-style Streamlit app: earlier questions stay on screen, each answer lists its sources once per passage with every cited sentence highlighted, and a toggle shows the original PDF page next to the citation so you can check it yourself. Retrieval settings live under **Advanced settings** in the sidebar.
+The API serves a web app at `http://localhost:8000` ([`web/`](web/)): plain HTML, CSS and JavaScript with no build step and nothing loaded from the internet.
+
+- **Chat** with history that survives a page reload (kept in your browser only), light and dark themes, and a layout that works on phones.
+- **Colour-coded citations.** Each document has its own colour. Click a `[1]` chip in the answer to jump to that source, which shows the passage with every quoted sentence highlighted and a ✓ when the quote was found word-for-word.
+- **Page viewer.** Open the original PDF page behind any citation, or browse any document from the library in the sidebar.
+- **Retrieved passages** with relevance bars, retrieval settings (method, number of passages, retrieval-only), and drag-and-drop PDF upload for admins.
+
+The original Streamlit UI is still in [`ui/streamlit_app.py`](ui/streamlit_app.py) (`scripts\start.ps1 -Streamlit`).
 
 ### Security
 
 - **Uploads need an admin key.** `POST /ingest` requires `DOCQA_ADMIN_API_KEY` (sent as `X-API-Key`; the UI asks for it). With no key set, uploads are disabled. `scripts/setup.ps1` generates a random key into your local `.env`.
 - **Uploads are checked before they touch the corpus**: size limit (`DOCQA_MAX_UPLOAD_MB`, enforced from `Content-Length` before the body is read), real PDF signature, readable and not encrypted, page limit, contains text, safe file name, and existing documents can't be overwritten. Only one upload is indexed at a time.
-- **Rate limiting.** `/query`, `/retrieve` and page images are limited per client (`DOCQA_RATE_LIMIT_PER_MINUTE`, default 30). The limiter is in-memory; behind a proxy or with several workers, use the proxy's limiter instead.
+- **Rate limiting.** `/query`, `/retrieve` and page images are limited per client (`DOCQA_RATE_LIMIT_PER_MINUTE`, default 60). The limiter is in-memory; behind a proxy or with several workers, use the proxy's limiter instead.
 - **Prompt injection.** Document text is treated as data: the system prompt tells Claude to ignore instructions inside passages, a passage can't close its own `<passage>` tag, and every citation is checked against the source text.
-- **Docker.** Containers run as a non-root user, Qdrant has no published port, and the API is published on `127.0.0.1` only; just the UI is exposed.
+- **Web UI.** Document and answer text is inserted as plain text, never as HTML, and a strict Content-Security-Policy allows only the app's own scripts, so text inside a PDF can't run code in the browser. Framing is blocked.
+- **Docker.** Containers run as a non-root user and Qdrant has no published port; only the app (port 8000) is exposed.
 - **Dependencies** are pinned to exact versions, and CI runs `pip-audit` against them.
 
 The API has no user accounts: anyone who can reach the UI can ask questions. Put it behind your SSO or a reverse proxy with authentication before exposing it outside a trusted network.
@@ -223,7 +233,8 @@ docqa/
 │   ├── pipeline.py         # retrieve → generate
 │   └── ingest.py           # build the index
 ├── api/main.py             # FastAPI service (upload checks, rate limiting)
-├── ui/streamlit_app.py     # Streamlit UI
+├── web/                    # web UI (index.html, app.js, styles.css)
+├── ui/streamlit_app.py     # optional Streamlit UI
 ├── eval/
 │   ├── qa_dataset.jsonl    # 86 Q/A pairs with gold evidence
 │   ├── metrics.py          # span-based recall@k, MRR

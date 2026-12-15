@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DocQA · HR Policy Assistant</title>
+  <meta name="description" content="Ask questions about HR policy documents and get answers that cite the exact passage.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <!-- ============================================================ sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Library and settings">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">DocQA</div>
+          <div class="brand-tag">Cited answers from your policies</div>
+        </div>
+        <button class="icon-btn only-mobile" id="closeSidebar" aria-label="Close menu">✕</button>
+      </div>
+
+      <div class="status" id="status" role="status">
+        <span class="dot"></span><span id="statusText">Connecting…</span>
+      </div>
+
+      <button class="btn btn-primary btn-block" id="newChat">
+        <span aria-hidden="true">＋</span> New chat
+      </button>
+
+      <section class="side-section">
+        <h2 class="side-title">Library <span class="count" id="docCount"></span></h2>
+        <ul class="doc-list" id="docList"></ul>
+      </section>
+
+      <details class="side-section panel">
+        <summary class="side-title">⚙️ Search settings</summary>
+        <label class="field-label">Retrieval method</label>
+        <div class="segmented" id="modePicker" role="radiogroup" aria-label="Retrieval method"></div>
+        <p class="hint" id="modeHint"></p>
+        <label class="field-label" for="topK">Passages used <output id="topKOut">5</output></label>
+        <input type="range" id="topK" min="1" max="10" value="5">
+        <label class="switch">
+          <input type="checkbox" id="retrievalOnly">
+          <span class="slider" aria-hidden="true"></span>
+          Retrieval only (no answer)
+        </label>
+      </details>
+
+      <details class="side-section panel" id="uploadPanel">
+        <summary class="side-title">📤 Add a document</summary>
+        <p class="hint" id="uploadNote">Admins can add PDFs to the library.</p>
+        <div id="uploadForm">
+          <label class="field-label" for="adminKey">Admin key</label>
+          <input type="password" id="adminKey" class="input" autocomplete="off" placeholder="DOCQA_ADMIN_API_KEY">
+          <label class="drop" id="drop" for="fileInput">
+            <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+            <span class="drop-icon" aria-hidden="true">📄</span>
+            <span id="dropText">Drop a PDF here or <u>browse</u></span>
+          </label>
+          <button class="btn btn-primary btn-block" id="uploadBtn" disabled>Upload and index</button>
+        </div>
+      </details>
+
+      <footer class="side-foot">
+        <a href="/docs" target="_blank" rel="noopener">API docs</a>
+        <span>·</span>
+        <a href="https://github.com/Waleedijaz1/docqa" target="_blank" rel="noopener">GitHub</a>
+      </footer>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <!-- =============================================================== main -->
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn only-mobile" id="openSidebar" aria-label="Open menu">☰</button>
+        <div class="topbar-title">HR Policy Assistant</div>
+        <div class="topbar-actions">
+          <span class="badge" id="genBadge" hidden></span>
+          <button class="icon-btn" id="themeToggle" aria-label="Switch light or dark theme" title="Switch theme">🌙</button>
+        </div>
+      </header>
+
+      <div class="chat" id="chat" aria-live="polite">
+        <section class="hero" id="hero">
+          <div class="hero-orb" aria-hidden="true"></div>
+          <h1>Ask anything about <span class="grad-text">your HR policies</span></h1>
+          <p class="hero-sub">Every answer points to the exact sentence it came from, so you can check it in the original PDF.</p>
+          <div class="examples" id="examples"></div>
+          <div class="hero-stats" id="heroStats"></div>
+        </section>
+        <div class="messages" id="messages"></div>
+      </div>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="composer-box">
+          <textarea id="question" rows="1" maxlength="1000" placeholder="Ask about any HR policy…" aria-label="Your question"></textarea>
+          <button type="submit" class="send" id="send" aria-label="Send question">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <div class="composer-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</div>
+      </form>
+    </main>
+  </div>
+
+  <!-- ======================================================= page viewer -->
+  <div class="modal" id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <div class="modal-card">
+      <header class="modal-head">
+        <span class="doc-dot" id="viewerDot"></span>
+        <div class="modal-titles">
+          <div class="modal-title" id="viewerTitle"></div>
+          <div class="modal-sub" id="viewerSub"></div>
+        </div>
+        <button class="icon-btn" id="viewerClose" aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body">
+        <div class="spinner" id="viewerSpin"></div>
+        <img id="viewerImg" alt="">
+      </div>
+      <footer class="modal-foot">
+        <button class="btn" id="viewerPrev">← Previous</button>
+        <span id="viewerPage"></span>
+        <button class="btn" id="viewerNext">Next →</button>
+      </footer>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="assertive"></div>
+</body>
+</html>

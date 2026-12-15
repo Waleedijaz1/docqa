@@ -114,3 +114,13 @@ def test_page_image(setup):
 def test_health_reports_upload_status(setup):
     client, _ = setup
     assert client.get("/health").json()["uploads_enabled"] is True
+
+
+def test_web_ui_is_served_with_security_headers(setup):
+    client, _ = setup
+    r = client.get("/")
+    assert r.status_code == 200 and "DocQA" in r.text
+    assert "script-src 'self'" in r.headers["content-security-policy"]
+    assert r.headers["x-frame-options"] == "DENY"
+    assert client.get("/app.js").status_code == 200
+    assert client.get("/health").status_code == 200  # API routes still win over the static mount

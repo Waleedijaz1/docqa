@@ -1,5 +1,6 @@
-# Only the UI is published on the network. Qdrant has no published port (reachable only
-# by the api container), and the API is published on localhost only, for /docs and scripts.
+# The api container serves both the API and the web UI on port 8000.
+# Qdrant has no published port: only the api container can reach it.
+# The older Streamlit UI is optional:  docker compose --profile streamlit up --build
 services:
   qdrant:
     image: qdrant/qdrant:v1.12.4
@@ -12,18 +13,18 @@ services:
     environment:
       DOCQA_QDRANT_URL: http://qdrant:6333
     command: sh -c "python -m docqa.ingest --strategy all && uvicorn api.main:app --host 0.0.0.0 --port 8000"
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["8000:8000"]
     depends_on: [qdrant]
     restart: unless-stopped
 
   ui:
+    profiles: ["streamlit"]
     build: .
     environment:
       DOCQA_API_URL: http://api:8000
     command: streamlit run ui/streamlit_app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
     ports: ["8501:8501"]
     depends_on: [api]
-    restart: unless-stopped
 
 volumes:
   qdrant_data:

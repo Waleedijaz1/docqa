@@ -21,6 +21,7 @@ import pymupdf
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from docqa.config import get_settings
@@ -33,12 +34,28 @@ Mode = Literal["dense", "bm25", "hybrid", "dense_rerank", "hybrid_rerank"]
 state: dict = {}
 ingest_lock = asyncio.Lock()
 SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+
+# Strict policy for the web UI: only our own scripts, styles and images; no framing.
+# Swagger (/docs, /redoc) loads assets from a CDN, so it is left out.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; "
+        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
     state["pipeline"] = RAGPipeline(settings)
+    # Load the embedding model and reranker now, so the first user question isn't slow.
+    await run_in_threadpool(state["pipeline"].retriever.retrieve, "annual leave", None, 1)
     yield
     state.clear()
 
@@ -62,6 +79,17 @@ def check_admin_key(key: str | None) -> None:
 
 def require_admin(x_api_key: str | None = Header(None, description="Admin key, needed to upload PDFs.")) -> None:
     check_admin_key(x_api_key)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    if not request.url.path.startswith(("/docs", "/redoc")):
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        # Browsers revalidate (cheap, via ETag) so a new version of the UI shows up right away.
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 
 
 @app.middleware("http")
@@ -296,3 +324,8 @@ async def ingest(file: UploadFile = File(...)) -> dict:
             raise HTTPException(500, "Indexing failed; the file was not added.") from e
         state["pipeline"] = RAGPipeline(settings, client=p.retriever.client)
     return {"added": name, "pages": pages, "chunks": stats}
+
+
+# The web UI (web/index.html, app.js, styles.css) at "/". Mounted last so API routes win.
+if WEB_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

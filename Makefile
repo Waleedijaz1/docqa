@@ -1,4 +1,4 @@
-.PHONY: install corpus index api ui test eval-retrieval eval-e2e eval
+.PHONY: install corpus index api web ui test eval-retrieval eval-e2e eval
 
 install:
 	pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
@@ -12,6 +12,9 @@ index:
 
 api:
 	uvicorn api.main:app --reload --port 8000
+
+web:
+	uvicorn api.main:app --port 8000   # web UI at http://localhost:8000
 
 ui:
 	streamlit run ui/streamlit_app.py
